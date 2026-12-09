@@ -162,6 +162,9 @@ h1,h2,p{margin:0}
 .hint .btn{min-height:40px;font-size:14px;align-self:flex-start}
 .who{display:flex;flex-wrap:wrap;gap:8px}
 .who .btn{flex:1 1 150px}
+.replay{margin-top:14px;background:var(--sf);border-radius:20px;padding:14px 16px;box-shadow:var(--sh)}
+.rbtns{display:flex;flex-wrap:wrap;gap:8px}
+.rbtns .btn{flex:1 1 200px;min-height:44px;font-size:15px}
 .res{display:flex;align-items:center;gap:12px;margin-top:16px;background:var(--sf);border-radius:20px;padding:14px 16px;box-shadow:var(--sh);font-size:17px;font-weight:600}
 .res .ic{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;flex:none;color:#fff}
 .win{text-align:center;padding:36px 20px;display:grid;gap:10px;justify-items:center}
@@ -271,6 +274,12 @@ function render(){
    else h+=`<p class="lbl" style="margin:18px 0 10px">Hvem ropte riktig først? (${PTS[r.hints]} poeng, +1 til ${esc(p.name)})</p><div class="who">${S.players.map((q,i)=>i===S.turn?'':`<button class="btn" data-act="who" data-i="${i}"><span class="av" style="background:${q.c};width:26px;height:26px;font-size:12px">${ini(q.name)}</span>${esc(q.name)}</button>`).join('')}<button class="btn ghost" data-act="wrong">Ingen klarte det</button></div>`;
   } else {
    h+=`<div class="card flip" style="--cc:${c.col};min-height:0;margin-top:14px"><div class="hd"><span>Fasit</span><em>${esc(c.cat)}</em></div><div class="bd" style="padding:20px"><div class="t" style="font-size:clamp(26px,6vw,38px)">${esc(c.t)}</div></div></div>
+   ${S.mic&&(buf1||buf2)?`<div class="replay"><p class="lbl">Hør opptakene igjen</p><div class="rbtns">
+    ${buf2?`<button class="btn pri" data-act="play2">${I.play} Forsøket, snudd</button>`:''}
+    ${raw2?`<button class="btn ghost" data-act="playr2">${I.rew} Forsøket, slik det ble spilt inn</button>`:''}
+    ${buf1?`<button class="btn ghost" data-act="play1">${I.rew} Tittelen baklengs</button>`:''}
+    ${raw1?`<button class="btn ghost" data-act="playr1">${I.play} Tittelen forlengs</button>`:''}
+   </div></div>`:''}
    <div class="res"><span class="ic" style="background:${r.ok?'var(--ok)':'var(--mute)'}">${r.ok?I.check:I.x}</span>${esc(r.result)}</div>
    <div class="acts"><button class="btn pri big" data-act="next">Neste tur ${I.next}</button><button class="btn ghost big" data-act="undo" style="flex:0 1 auto">${I.undo} Angre</button></div>`;
   }
@@ -283,7 +292,7 @@ function stopTimer(){if(S.timer){clearInterval(S.timer);S.timer=null}}
 function startTimer(){S.left=60;S.timer=setInterval(()=>{S.left--;const n=$('#ringN'),pr=$('#ringPr'),rg=$('#ring');if(n)n.textContent=S.left;if(pr){const C=2*Math.PI*32;pr.setAttribute('stroke-dashoffset',C*(1-S.left/60))}if(rg)rg.classList.toggle('low',S.left<=10);if(S.left<=0){stopTimer();render()}},1000);render()}
 function nextTurn(){if(S.players.some(p=>p.score>=S.target)){S.view='win';stopTimer();render();return}S.turn=(S.turn+1)%S.players.length;newRound()}
 
-let ctx=null,stream=null,mr=null,chunks=[],buf1=null,buf2=null,src=null;
+let ctx=null,stream=null,mr=null,chunks=[],buf1=null,buf2=null,raw1=null,raw2=null,src=null;
 function actx(){if(!ctx)ctx=new (window.AudioContext||window.webkitAudioContext)();if(ctx.state==='suspended')ctx.resume();return ctx}
 async function startRec(which){
  try{
@@ -291,7 +300,7 @@ async function startRec(which){
   if(!stream){if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('no');stream=await navigator.mediaDevices.getUserMedia({audio:true})}
   S.mic=true;chunks=[];mr=new MediaRecorder(stream);
   mr.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
-  mr.onstop=async()=>{try{const ab=await new Blob(chunks,{type:mr.mimeType}).arrayBuffer();const b=reverse(await actx().decodeAudioData(ab));if(which===1){buf1=b;S.rec='have1';play(b)}else{buf2=b;S.rec='have2'}}catch(e){S.rec=which===1?'idle':'have1'}render()};
+  mr.onstop=async()=>{try{const ab=await new Blob(chunks,{type:mr.mimeType}).arrayBuffer();const dec=await actx().decodeAudioData(ab),b=reverse(dec);if(which===1){buf1=b;raw1=dec;S.rec='have1';play(b)}else{buf2=b;raw2=dec;S.rec='have2'}}catch(e){S.rec=which===1?'idle':'have1'}render()};
   mr.start();S.rec=which===1?'rec1':'rec2';render();
  }catch(e){S.mic=false;render()}
 }
@@ -306,13 +315,15 @@ document.addEventListener('click',e=>{
  else if(a==='cat'){const k=b.dataset.k;S.cats=S.cats.includes(k)?S.cats.filter(x=>x!==k):[...S.cats,k];store();setup()}
  else if(a==='tgt'){S.target=Math.min(200,Math.max(5,S.target+ +b.dataset.d));store();setup()}
  else if(a==='start')start();
- else if(a==='draw'){S.r.card=S.deck.pop();S.r.phase='secret';buf1=buf2=null;S.rec='idle';render()}
- else if(a==='skip'){S.deck.unshift(S.r.card);S.r.card=S.deck.pop();buf1=buf2=null;S.rec='idle';render()}
+ else if(a==='draw'){S.r.card=S.deck.pop();S.r.phase='secret';buf1=buf2=raw1=raw2=null;S.rec='idle';render()}
+ else if(a==='skip'){S.deck.unshift(S.r.card);S.r.card=S.deck.pop();buf1=buf2=raw1=raw2=null;S.rec='idle';render()}
  else if(a==='rec1')startRec(1);
  else if(a==='rec2')startRec(2);
  else if(a==='stop')stopRec();
  else if(a==='play1')play(buf1);
  else if(a==='play2')play(buf2);
+ else if(a==='playr1')play(raw1);
+ else if(a==='playr2')play(raw2);
  else if(a==='ready'){stopRec();S.r.phase='guess';render();scrollTo({top:0,behavior:'smooth'})}
  else if(a==='hint'){if(S.r.hints<2)S.r.hints++;render()}
  else if(a==='timer')startTimer();
